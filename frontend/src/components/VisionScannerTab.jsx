@@ -50,18 +50,24 @@ const startCamera = async () => {
         });
       } catch {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
+          video: { facingMode: { ideal: "user" } },
           audio: false,
         });
       }
 
       streamRef.current = stream;
       setCameraActive(true);
+
+      // Wait for stream to stabilize, then auto-capture after 2 seconds
       requestAnimationFrame(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.onloadedmetadata = () => {
+          videoRef.current.onloadedmetadata = async () => {
             videoRef.current?.play().catch(() => {});
+
+            // Wait for camera to stabilize, then capture
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            captureFromCamera();
           };
         }
       });
@@ -152,9 +158,9 @@ const startCamera = async () => {
     runLocalColorimetry(videoRef.current, true);
 
     const captureCanvas = document.createElement("canvas");
-    drawReticleCrop(videoRef.current, captureCanvas, 480, 480);
+    drawReticleCrop(videoRef.current, captureCanvas, 320, 320);
 
-    const dataUrl = captureCanvas.toDataURL("image/jpeg", 0.88);
+    const dataUrl = captureCanvas.toDataURL("image/jpeg", 0.75);
     setPreviewUrl(dataUrl);
     stopCamera();
 
@@ -162,7 +168,7 @@ const startCamera = async () => {
       if (!blob) return;
       const file = new File([blob], "crate_capture.jpg", { type: "image/jpeg" });
       await submitImageToBackend(file);
-    }, "image/jpeg", 0.88);
+    }, "image/jpeg", 0.75);
   };
 
   const handleFileUpload = (e) => {
@@ -187,7 +193,7 @@ const startCamera = async () => {
       const res = await api.analyzeVision({
         file,
         batchCode: selectedBatch || undefined,
-        useGemini,
+        useGemini: false, // Disable Gemini for faster response; use local colorimetry
       });
       setResult(res);
       if (res.batch_updated_in_db && onDataMutated) onDataMutated();
@@ -440,9 +446,9 @@ const startCamera = async () => {
                       Pixel Colorimetry Breakdown
                     </p>
                     {[
-                      { label: "Chlorophyll Green", val: result.color_ratios.green_pct ?? 0, bar: "bg-emerald-600" },
-                      { label: "Ripe Yellow", val: result.color_ratios.yellow_pct ?? 0, bar: "bg-amber-500" },
-                      { label: "Spotted Brown", val: result.color_ratios.brown_pct ?? result.color_ratios.brown_spot_pct ?? 0, bar: "bg-rose-600" },
+                      { label: "Chlorophyll Green", val: result.color_ratios.green_pct ?? 0, bar: "bg-ripeness-peak" },
+                      { label: "Ripe Yellow", val: result.color_ratios.yellow_pct ?? 0, bar: "bg-ripeness-active" },
+                      { label: "Spotted Brown", val: result.color_ratios.brown_pct ?? result.color_ratios.brown_spot_pct ?? 0, bar: "bg-ripeness-critical" },
                     ].map((row) => (
                       <div key={row.label} className="text-[0.75rem]">
                         <div className="flex justify-between tabular-nums mb-0.5">

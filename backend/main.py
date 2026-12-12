@@ -2,11 +2,13 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
 
 import jwt
+import requests
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -42,6 +44,14 @@ from backend.services.weather import get_dhaka_weather
 
 JWT_SECRET = os.getenv("JWT_SECRET", "zerospoil-dhaka-b2b-secret-key-2026")
 JWT_ALGO = "HS256"
+
+# Google OAuth 2.0 Configuration
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback")
+GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URI = "https://www.googleapis.com/oauth2/v3/userinfo"
 
 
 @asynccontextmanager
@@ -122,6 +132,96 @@ def demo_login():
         algorithm=JWT_ALGO,
     )
     return {"access_token": token, "token_type": "bearer", "user": persona}
+
+
+# ---- Google OAuth 2.0 Authentication ----
+
+@app.get("/api/auth/google", tags=["Authentication"])
+def google_auth():
+    """Initiate Google OAuth 2.0 flow"""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google OAuth not configured. Set GOOGLE_CLIENT_ID in environment.")
+
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "offline",
+        "prompt": "consent",
+    }
+    auth_url = f"{GOOGLE_AUTH_URI}?{urlencode(params)}"
+    return RedirectResponse(url=auth_url)
+
+
+@app.get("/api/auth/google/callback", tags=["Authentication"])
+async def google_callback(code: str, request: Request):
+    """Handle Google OAuth 2.0 callback and exchange code for tokens"""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(status_code=503, detail="Google OAuth not configured.")
+
+    # Exchange authorization code for access token
+    token_data = {
+        "code": code,
+        "client_id": GOOGLE_CLIENT_ID,
+        "client_secret": GOOGLE_CLIENT_SECRET,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "grant_type": "authorization_code",
+    }
+
+    token_response = requests.post(GOOGLE_TOKEN_URI, data=token_data)
+    if not token_response.ok:
+        raise HTTPException(status_code=400, detail="Failed to exchange code for token")
+
+    tokens = token_response.json()
+    access_token = tokens.get("access_token")
+
+    # Get user info from Google
+    user_response = requests.get(
+        GOOGLE_USERINFO_URI,
+        headers={"Authorization": f"Bearer {access_token}"}
+    )
+    if not user_response.ok:
+        raise HTTPException(status_code=400, detail="Failed to get user info from Google")
+
+    user_info = user_response.json()
+
+    # Create persona from Google user info
+    now = datetime.now(timezone.utc)
+    persona = {
+        "name": user_info.get("name", "User"),
+        "role": "Supply Chain Operator",
+        "organization": "Pran Logistics Hub — Dhaka",
+        "email": user_info.get("email", ""),
+        "picture": user_info.get("picture", ""),
+    }
+
+    # Generate JWT token
+    token = jwt.encode(
+        {
+            "sub": persona["email"],
+            "name": persona["name"],
+            "role": persona["role"],
+            "picture": persona["picture"],
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(hours=12)).timestamp()),
+        },
+        JWT_SECRET,
+        algorithm=JWT_ALGO,
+    )
+
+    # Redirect to frontend with token
+    frontend_url = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+    return RedirectResponse(url=f"{frontend_url}?token={token}&user={persona['name']}&email={persona['email']}&picture={persona['picture']}")
+
+
+@app.get("/api/auth/google/status", tags=["Authentication"])
+def google_oauth_status():
+    """Check if Google OAuth is configured"""
+    return {
+        "configured": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+        "client_id": GOOGLE_CLIENT_ID[:20] + "..." if GOOGLE_CLIENT_ID else None,
+    }
 
 
 # ---- 2. Live Weather & Executive Overview ----

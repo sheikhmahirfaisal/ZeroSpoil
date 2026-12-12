@@ -20,6 +20,38 @@
   --text-muted: #A8A29E;
   --glass-bg: rgba(28, 25, 23, 0.80);
   --glass-border: #292524;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-rose: #f87171;
+  --accent-sky: #3b82f6;
+}
+
+/* Food Ripeness Color System (from spec: Leaf Green, Citrus Orange, Honey Saffron, Tomato Crimson, Clear Spring Blue) */
+:root {
+  --ripeness-peak: #16a34a;
+  --ripeness-active: #ea580c;
+  --ripeness-caution: #d97706;
+  --ripeness-critical: #e11d48;
+  --logistics-blue: #0284c7;
+}
+
+/* Animations */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.animate-pulse-subtle {
+  animation: pulse 2s ease-in-out infinite;
 }
 
 html,

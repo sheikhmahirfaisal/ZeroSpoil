@@ -52,7 +52,7 @@ export function AskZeroSpoilTab({ onOpenGlossary }) {
   };
 
   return (
-    <div className="max-w-[64rem] mx-auto glass-card rounded-2xl p-6 flex flex-col min-h-[34rem]">
+    <div className="max-w-[64rem] mx-auto glass-card rounded-2xl p-6 flex flex-col min-h-[34rem] animate-float">
       <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3.5">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-[1.25rem] font-bold">Ask ZeroSpoil</h2>

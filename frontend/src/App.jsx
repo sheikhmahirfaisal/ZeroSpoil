@@ -67,6 +67,36 @@ export default function App() {
     setTimeout(() => setToast(""), 3500);
   };
 
+  // Add subtle entrance animations
+  useEffect(() => {
+    const observerOptions = {
+      root: null,
+      rootMargin: "0px",
+      threshold: 0.1,
+    };
+
+    // Observe KPI cards and important elements for fade-in
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry, idx) => {
+        if (entry.isIntersecting) {
+          setTimeout(() => {
+            entry.target.style.opacity = "1";
+            entry.target.style.transform = "translateY(0)";
+          }, idx * 100);
+        }
+      });
+    }, observerOptions);
+
+    document.querySelectorAll('.glass-card').forEach((el) => {
+      el.style.opacity = "0";
+      el.style.transform = "translateY(20px)";
+      el.style.transition = "opacity 0.5s ease, transform 0.5s ease";
+      observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
   const loadAllData = useCallback(async () => {
     try {
       const [ov, pr, bm, em, bt, al] = await Promise.all([
@@ -135,6 +165,21 @@ export default function App() {
   if (!auth) {
     return <StartupAndLogin onAuthenticated={setAuth} />;
   }
+
+  // Check for OAuth callback params in URL override
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const oauthToken = urlParams.get("token");
+    if (oauthToken && auth) {
+      // Auth already set from StartupAndLogin callback, just proceed
+      const stored = localStorage.getItem("zerospoil_user");
+      if (stored) {
+        const user = JSON.parse(stored);
+        setAuth(user);
+      }
+      window.history.replaceState({}, document.title, window.pathname);
+    }
+  }, [auth]);
 
   const weather = overview?.weather;
   const kpis = overview?.kpis;

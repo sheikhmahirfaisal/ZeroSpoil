@@ -3,6 +3,21 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, TypedDict
 
+import networkx as nx
+from langgraph.graph import END, StateGraph
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+from backend.mcp_server import (
+    get_fefo_expiring_batches_data,
+    get_store_reconciliation_data,
+    query_usda_foodkeeper_data,
+)
+
+# In-memory cache for FoodKeeper queries to avoid redundant lookups
+_foodkeeper_cache: Dict[str, Any] = {}
+_foodkeeper_cache_max_size = 50
+
 import numpy as np
 from langgraph.graph import END, StateGraph
 from PIL import Image

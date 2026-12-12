@@ -12,10 +12,62 @@ FOODKEEPER_PATH = Path(__file__).resolve().parent / "data" / "foodkeeper_seed.js
 
 mcp = FastMCP("zerospoil-inventory-mcp")
 
+# In-memory cache for FoodKeeper queries
+_foodkeeper_cache: Dict[str, Any] = {}
+_foodkeeper_cache_max_size = 50
+
 
 def _load_foodkeeper() -> List[Dict[str, Any]]:
     with open(FOODKEEPER_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def query_usda_foodkeeper_data(query: str) -> Dict[str, Any]:
+    """Read-only lookup across verified USDA FoodKeeper storage & shelf-life guidelines."""
+    # Check cache first
+    if query in _foodkeeper_cache:
+        cached = _foodkeeper_cache[query]
+        cached["cached"] = True
+        return cached
+
+    records = _load_foodkeeper()
+    q_tokens = [t.lower() for t in query.replace(",", " ").split() if len(t) > 1]
+
+    scored = []
+    for rec in records:
+        haystack = " ".join(
+            [
+                rec["guideline_id"],
+                rec["name"],
+                rec["category"],
+                rec["optimal_temp_c"],
+                rec["spoilage_indicators"],
+                rec["dhaka_handling_rule"],
+            ]
+        ).lower()
+        score = sum(2 if tok in rec["name"].lower() or tok in rec["category"].lower() else 1 for tok in q_tokens if tok in haystack)
+        if score > 0 or not q_tokens:
+            scored.append((score, rec))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    matched = [r for _, r in scored[:3]] if scored else records[:3]
+
+    result = {
+        "tool": "query_usda_foodkeeper",
+        "permissions": "READ_ONLY_JSON",
+        "citation": "[USDA FoodKeeper Guideline]",
+        "query": query,
+        "matches_count": len(matched),
+        "guidelines": matched,
+        "cached": False,
+    }
+
+    # Cache result (evict oldest if over max size)
+    if len(_foodkeeper_cache) >= _foodkeeper_cache_max_size:
+        _foodkeeper_cache = dict(list(_foodkeeper_cache.items())[1:])
+    _foodkeeper_cache[query] = result
+
+    return result
 
 
 def get_fefo_expiring_batches_data(max_hours: float = 48.0, store_filter: str = "") -> Dict[str, Any]:

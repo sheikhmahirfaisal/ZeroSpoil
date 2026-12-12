@@ -32,6 +32,26 @@ export function StartupAndLogin({ onAuthenticated }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    // Check for Google OAuth callback parameters in URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const oauthToken = urlParams.get("token");
+    const oauthUser = urlParams.get("user");
+    const oauthEmail = urlParams.get("email");
+    const oauthPicture = urlParams.get("picture");
+
+    if (oauthToken && oauthUser && oauthEmail) {
+      // Store user in localStorage and set auth state
+      const userData = {
+        name: oauthUser,
+        email: oauthEmail,
+        picture: oauthPicture || "/zerospoil-logo.png",
+      };
+      localStorage.setItem("zerospoil_user", JSON.stringify(userData));
+      setAuth(userData);
+      // Remove OAuth params from URL
+      window.history.replaceState({}, document.title, window.pathname);
+    }
+
     const timers = [
       setTimeout(() => setPhaseIdx(1), 500),
       setTimeout(() => setPhaseIdx(2), 1050),
@@ -58,9 +78,7 @@ export function StartupAndLogin({ onAuthenticated }) {
     setOauthNotice(
       "Enterprise Google OAuth 2.0 Client ID binding is ready for production SSO. Signing you into the verified Pran Logistics Hub demo workspace."
     );
-    setTimeout(() => {
-      handleDemoLogin();
-    }, 650);
+    window.location.href = "/api/auth/google";
   };
 
   const activePhase = TELEMETRY_PHASES[phaseIdx];
